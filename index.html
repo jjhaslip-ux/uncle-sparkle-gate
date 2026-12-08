@@ -123,21 +123,30 @@ function b64(bytes) {
 // is one, otherwise opens the wallet box to connect. Sending a payment
 // to your own wallet is fine on Algorand — it is how the payment way
 // proves the wallet is yours.
+function isValidAddress(a) {
+  return typeof a === 'string' && a.length === 58 && /^[A-Z2-7]+$/.test(a);
+}
+
 async function ensureWallet() {
   if (address && challenge) return;
   if (!address) {
     setStatus('Reconnecting your wallet…');
     try {
       const restored = await peraClient.reconnectSession();
-      if (restored && restored.length) address = restored[0];
+      if (restored && restored.length && isValidAddress(restored[0])) address = restored[0];
     } catch (e) { /* no saved session — fall through to connect */ }
   }
   if (!address) {
+    // A stale session can hand back no address at all — drop it and connect fresh.
+    try { await peraClient.disconnect(); } catch (e) {}
     setStatus('Connecting wallet…');
-    const accounts = await peraClient.connect();
-    address = accounts[0];
-    setStatus('Connected: ' + address);
+    for (let attempt = 0; attempt < 2 && !address; attempt++) {
+      const accounts = await peraClient.connect();
+      if (accounts && accounts.length && isValidAddress(accounts[0])) address = accounts[0];
+    }
+    if (address) setStatus('Connected: ' + address);
   }
+  if (!address) throw new Error('The wallet did not return an address. In Pera, disconnect this site and connect again.');
   if (!challenge) {
     const c = await api('/api/challenge?address=' + encodeURIComponent(address) + '&discord=' + encodeURIComponent(discordId()));
     challenge = c.challenge;
