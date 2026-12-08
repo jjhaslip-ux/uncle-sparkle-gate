@@ -68,7 +68,7 @@ if (params.get('discord')) discordInput.value = params.get('discord');
 
 let address = null;
 let challenge = null;
-let pera = null;
+let peraClient = null;
 // The wallet library is vendored into perawallet-connect.bundle.js next to
 // this page — CDN loading proved unreliable (the UMD path 404'd, the ESM
 // import failed in real browsers), so the page carries its own copy.
@@ -77,7 +77,7 @@ if (typeof PeraWalletConnect === 'undefined') {
   connectBtn.disabled = true;
 } else {
   try {
-    pera = new PeraWalletConnect();
+    peraClient = new PeraWalletConnect();
   } catch (e) {
     setStatus('Wallet would not start: ' + (e.message || 'unknown error'), 'bad');
     connectBtn.disabled = true;
@@ -126,7 +126,7 @@ connectBtn.onclick = async () => {
       return;
     }
     setStatus('Connecting wallet…');
-    const accounts = await pera.connect();
+    const accounts = await peraClient.connect();
     address = accounts[0];
     setStatus('Connected: ' + address);
     const c = await api('/api/challenge?address=' + encodeURIComponent(address) + '&discord=' + encodeURIComponent(discordId()));
@@ -142,7 +142,7 @@ connectBtn.onclick = async () => {
 signBtn.onclick = async () => {
   try {
     setStatus('Waiting for your signature in the wallet…');
-    const signed = await pera.signData(
+    const signed = await peraClient.signData(
       [{ data: new TextEncoder().encode(challenge), message: challenge }],
       address,
     );
@@ -172,7 +172,7 @@ payBtn.onclick = async () => {
       note: new TextEncoder().encode(challenge),
       suggestedParams: sp,
     });
-    const signed = await pera.signTransaction([txn.toByte()]);
+    const signed = await peraClient.signTransaction([txn.toByte()]);
     const send = await fetch(algod + '/v2/transactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-binary' },
@@ -195,7 +195,7 @@ payBtn.onclick = async () => {
   }
 };
 
-pera.reconnectSession().then((accounts) => {
+peraClient.reconnectSession().then((accounts) => {
   if (accounts && accounts.length) { address = accounts[0]; setStatus('Reconnected: ' + address + ' — press Connect wallet to continue.'); }
 }).catch(() => {});
 </script>
