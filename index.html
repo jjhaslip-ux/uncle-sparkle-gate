@@ -141,6 +141,8 @@ connectBtn.onclick = async () => {
 
 signBtn.onclick = async () => {
   try {
+    if (!address) { setStatus('Connect your wallet first, then sign.', 'bad'); return; }
+    if (!challenge) { setStatus('Still getting your challenge — try again in a second.', 'bad'); return; }
     setStatus('Waiting for your signature in the wallet…');
     const signed = await peraClient.signData(
       [{ data: new TextEncoder().encode(challenge), message: challenge }],
@@ -164,6 +166,8 @@ signBtn.onclick = async () => {
 // Fallback: 0-ALGO payment to self, challenge in the note.
 payBtn.onclick = async () => {
   try {
+    if (!address) { setStatus('Connect your wallet first, then use the payment way.', 'bad'); return; }
+    if (!challenge) { setStatus('Still getting your challenge — press Connect wallet again, then use the payment way.', 'bad'); return; }
     setStatus('Building a 0-ALGO payment to your own wallet…');
     const algod = 'https://mainnet-api.algonode.cloud';
     const sp = await (await fetch(algod + '/v2/transactions/params')).json();
