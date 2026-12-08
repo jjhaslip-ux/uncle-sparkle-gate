@@ -44,9 +44,8 @@
   <p class="muted"><strong>How it works.</strong> The checker asks the Algorand chain whether your wallet holds any of the 71 deck cards. Hold one, and the Holder role appears on Discord, plus Major Arcana or Minor Arcana for the cards you hold. Sell the card and the role comes off at the next re-check. The list of 71 card IDs is public — the security is the signature, not the list.</p>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@perawallet/connect@1.4.2/dist/umd/perawallet-connect.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/algosdk@3.1.0/dist/browser/algosdk.min.js"></script>
-<script>
+<script type="module">
 // ---- deploy-time setting: the public address of the checker API ----
 // The checker runs on the box behind a reverse proxy with TLS. Put its
 // public URL here when the page is published. No secret belongs here —
@@ -68,7 +67,17 @@ if (params.get('discord')) discordInput.value = params.get('discord');
 
 let address = null;
 let challenge = null;
-const pera = new PeraWalletConnect();
+let pera = null;
+try {
+  // Pera ships ESM only — there is no UMD bundle, so the old
+  // dist/umd/perawallet-connect.js link 404'd and the button never worked.
+  // jsDelivr's +esm endpoint serves a bundled module build.
+  const mod = await import('https://cdn.jsdelivr.net/npm/@perawallet/connect@1.4.2/+esm');
+  pera = new mod.PeraWalletConnect();
+} catch (e) {
+  setStatus('Wallet library did not load — check your connection and refresh the page.', 'bad');
+  throw e;
+}
 
 function setStatus(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || 'muted'; }
 function showResult(text, cls, held) {
