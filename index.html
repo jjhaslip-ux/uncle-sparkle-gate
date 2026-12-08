@@ -76,10 +76,23 @@ if (typeof PeraWalletConnect === 'undefined') {
   setStatus('Wallet library did not load — refresh the page.', 'bad');
   connectBtn.disabled = true;
 } else {
-  pera = new PeraWalletConnect();
+  try {
+    pera = new PeraWalletConnect();
+  } catch (e) {
+    setStatus('Wallet would not start: ' + (e.message || 'unknown error'), 'bad');
+    connectBtn.disabled = true;
+  }
 }
 
 function setStatus(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || 'muted'; }
+// If anything on the page breaks, say so right here in plain words —
+// nobody should have to open developer tools to find out.
+window.addEventListener('error', (e) => {
+  if (!window.__pageErrorShown) {
+    window.__pageErrorShown = true;
+    setStatus('Something went wrong loading the page: ' + (e.message || 'unknown error') + ' — refresh and try again.', 'bad');
+  }
+});
 function showResult(text, cls, held) {
   resultEl.hidden = false;
   resultText.textContent = text;
