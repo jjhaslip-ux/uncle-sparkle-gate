@@ -224,7 +224,10 @@ payBtn.onclick = async () => {
       body: signed[0],
     });
     if (!send.ok) throw new Error('network rejected the payment: ' + (await send.text()));
-    const { txid } = await send.json();
+    // Algod answers with "txId" (capital I), not "txid" — read both.
+    const sent = await send.json();
+    const txid = sent.txId || sent.txid;
+    if (!txid) throw new Error('Algod accepted the payment but did not return a transaction ID.');
     setStatus('Payment sent (' + txid.slice(0, 12) + '…). Waiting for confirmation…');
     await new Promise((r) => setTimeout(r, 8000));
     const out = await api('/api/verify-tx', {
