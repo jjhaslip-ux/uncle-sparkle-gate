@@ -45,7 +45,8 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/algosdk@3.1.0/dist/browser/algosdk.min.js"></script>
-<script type="module">
+<script src="./perawallet-connect.bundle.js"></script>
+<script>
 // ---- deploy-time setting: the public address of the checker API ----
 // The checker runs on the box behind a reverse proxy with TLS. Put its
 // public URL here when the page is published. No secret belongs here —
@@ -68,15 +69,14 @@ if (params.get('discord')) discordInput.value = params.get('discord');
 let address = null;
 let challenge = null;
 let pera = null;
-try {
-  // Pera ships ESM only — there is no UMD bundle, so the old
-  // dist/umd/perawallet-connect.js link 404'd and the button never worked.
-  // jsDelivr's +esm endpoint serves a bundled module build.
-  const mod = await import('https://cdn.jsdelivr.net/npm/@perawallet/connect@1.4.2/+esm');
-  pera = new mod.PeraWalletConnect();
-} catch (e) {
-  setStatus('Wallet library did not load — check your connection and refresh the page.', 'bad');
-  throw e;
+// The wallet library is vendored into perawallet-connect.bundle.js next to
+// this page — CDN loading proved unreliable (the UMD path 404'd, the ESM
+// import failed in real browsers), so the page carries its own copy.
+if (typeof PeraWalletConnect === 'undefined') {
+  setStatus('Wallet library did not load — refresh the page.', 'bad');
+  connectBtn.disabled = true;
+} else {
+  pera = new PeraWalletConnect();
 }
 
 function setStatus(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || 'muted'; }
