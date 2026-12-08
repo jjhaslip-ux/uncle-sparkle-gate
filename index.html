@@ -107,7 +107,7 @@ connectBtn.onclick = async () => {
     const accounts = await pera.connect();
     address = accounts[0];
     setStatus('Connected: ' + address);
-    const c = await api('/api/challenge?address=' + encodeURIComponent(address));
+    const c = await api('/api/challenge?address=' + encodeURIComponent(address) + '&discord=' + encodeURIComponent(discordId()));
     challenge = c.challenge;
     signBtn.disabled = false;
     payBtn.disabled = false;
