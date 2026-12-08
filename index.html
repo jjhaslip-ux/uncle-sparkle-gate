@@ -118,6 +118,35 @@ function b64(bytes) {
   return btoa(bin);
 }
 
+// Makes sure the wallet is connected and we hold a fresh challenge.
+// Works from any window: restores the saved session silently when there
+// is one, otherwise opens the wallet box to connect. Sending a payment
+// to your own wallet is fine on Algorand — it is how the payment way
+// proves the wallet is yours.
+async function ensureWallet() {
+  if (address && challenge) return;
+  if (!address) {
+    setStatus('Reconnecting your wallet…');
+    try {
+      const restored = await peraClient.reconnectSession();
+      if (restored && restored.length) address = restored[0];
+    } catch (e) { /* no saved session — fall through to connect */ }
+  }
+  if (!address) {
+    setStatus('Connecting wallet…');
+    const accounts = await peraClient.connect();
+    address = accounts[0];
+    setStatus('Connected: ' + address);
+  }
+  if (!challenge) {
+    const c = await api('/api/challenge?address=' + encodeURIComponent(address) + '&discord=' + encodeURIComponent(discordId()));
+    challenge = c.challenge;
+    signBtn.disabled = false;
+    payBtn.disabled = false;
+    setStatus('Connected: ' + address + '. Sign the message to prove the wallet is yours.');
+  }
+}
+
 connectBtn.onclick = async () => {
   try {
     if (!discordId()) { setStatus('Paste your Discord user ID first.', 'bad'); return; }
@@ -125,15 +154,7 @@ connectBtn.onclick = async () => {
       setStatus('This page is not pointed at a checker yet — the API address still needs to be set. Ask the server admin.', 'bad');
       return;
     }
-    setStatus('Connecting wallet…');
-    const accounts = await peraClient.connect();
-    address = accounts[0];
-    setStatus('Connected: ' + address);
-    const c = await api('/api/challenge?address=' + encodeURIComponent(address) + '&discord=' + encodeURIComponent(discordId()));
-    challenge = c.challenge;
-    signBtn.disabled = false;
-    payBtn.disabled = false;
-    setStatus('Connected: ' + address + '. Sign the message to prove the wallet is yours.');
+    await ensureWallet();
   } catch (e) {
     setStatus('Could not connect: ' + e.message, 'bad');
   }
@@ -141,8 +162,8 @@ connectBtn.onclick = async () => {
 
 signBtn.onclick = async () => {
   try {
-    if (!address) { setStatus('Connect your wallet first, then sign.', 'bad'); return; }
-    if (!challenge) { setStatus('Still getting your challenge — try again in a second.', 'bad'); return; }
+    if (!discordId()) { setStatus('Paste your Discord user ID first.', 'bad'); return; }
+    await ensureWallet();
     setStatus('Waiting for your signature in the wallet…');
     const signed = await peraClient.signData(
       [{ data: new TextEncoder().encode(challenge), message: challenge }],
@@ -166,8 +187,8 @@ signBtn.onclick = async () => {
 // Fallback: 0-ALGO payment to self, challenge in the note.
 payBtn.onclick = async () => {
   try {
-    if (!address) { setStatus('Connect your wallet first, then use the payment way.', 'bad'); return; }
-    if (!challenge) { setStatus('Still getting your challenge — press Connect wallet again, then use the payment way.', 'bad'); return; }
+    if (!discordId()) { setStatus('Paste your Discord user ID first.', 'bad'); return; }
+    await ensureWallet();
     setStatus('Building a 0-ALGO payment to your own wallet…');
     const algod = 'https://mainnet-api.algonode.cloud';
     const sp = await (await fetch(algod + '/v2/transactions/params')).json();
