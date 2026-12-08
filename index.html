@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uncle Sparkle — Verify your deck card</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #111; color: #eee; max-width: 620px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  h1 { font-size: 1.4rem; }
+  .card { background: #1c1c1c; border: 1px solid #333; border-radius: 10px; padding: 1rem; margin: 1rem 0; }
+  button { background: #7c5cff; color: #fff; border: 0; border-radius: 8px; padding: .7rem 1.1rem; font-size: 1rem; cursor: pointer; margin: .25rem .25rem .25rem 0; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.secondary { background: #333; }
+  input { width: 100%; box-sizing: border-box; padding: .6rem; border-radius: 8px; border: 1px solid #444; background: #222; color: #eee; font-size: 1rem; }
+  code { background: #222; padding: .1rem .35rem; border-radius: 5px; word-break: break-all; }
+  .ok { color: #7ddf8e; } .bad { color: #ff8a7a; } .muted { color: #aaa; font-size: .9rem; }
+  #held li { margin: .15rem 0; }
+</style>
+</head>
+<body>
+<h1>Uncle Sparkle — verify your deck card</h1>
+<p>Hold a card, get in. Connect your Algorand wallet and sign a message to prove it is yours. No password, no email — the signature is the proof. Only your wallet's public address is stored.</p>
+
+<div class="card">
+  <label for="discordId"><strong>Your Discord user ID</strong></label>
+  <input id="discordId" placeholder="e.g. 123456789012345678" autocomplete="off">
+  <p class="muted">This is filled in automatically when you open this page from the <code>/verify</code> link in Discord. If it is empty, right-click your own name in Discord, turn on Developer Mode in Settings &gt; Advanced if needed, then Copy User ID and paste it here.</p>
+</div>
+
+<div class="card">
+  <p id="status" class="muted">Not connected yet.</p>
+  <button id="connectBtn">Connect wallet</button>
+  <button id="signBtn" disabled>Sign to verify</button>
+  <button id="payBtn" class="secondary" disabled>Use the payment way instead</button>
+  <p class="muted">The payment way sends a 0-ALGO payment to your own wallet with a code in the note. It costs the usual 0.001 ALGO network fee, and it works with wallets that cannot sign messages.</p>
+</div>
+
+<div class="card" id="result" hidden>
+  <p id="resultText"></p>
+  <ul id="held"></ul>
+</div>
+
+<div class="card">
+  <p class="muted"><strong>How it works.</strong> The checker asks the Algorand chain whether your wallet holds any of the 71 deck cards. Hold one, and the Holder role appears on Discord, plus Major Arcana or Minor Arcana for the cards you hold. Sell the card and the role comes off at the next re-check. The list of 71 card IDs is public — the security is the signature, not the list.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@perawallet/connect@1.4.2/dist/umd/perawallet-connect.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/algosdk@3.1.0/dist/browser/algosdk.min.js"></script>
+<script>
+// ---- deploy-time setting: the public address of the checker API ----
+// The checker runs on the box behind a reverse proxy with TLS. Put its
+// public URL here when the page is published. No secret belongs here —
+// this URL is public by design. For a quick test, ?api=https://... works.
+const API_BASE = 'https://gate.notstopped.org';
+
+const params = new URLSearchParams(location.search);
+const apiBase = (params.get('api') || API_BASE).replace(/\/$/, '');
+const discordInput = document.getElementById('discordId');
+const statusEl = document.getElementById('status');
+const resultEl = document.getElementById('result');
+const resultText = document.getElementById('resultText');
+const heldList = document.getElementById('held');
+const connectBtn = document.getElementById('connectBtn');
+const signBtn = document.getElementById('signBtn');
+const payBtn = document.getElementById('payBtn');
+
+if (params.get('discord')) discordInput.value = params.get('discord');
+
+let address = null;
+let challenge = null;
+const pera = new PeraWalletConnect();
+
+function setStatus(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || 'muted'; }
+function showResult(text, cls, held) {
+  resultEl.hidden = false;
+  resultText.textContent = text;
+  resultText.className = cls || '';
+  heldList.innerHTML = '';
+  (held || []).forEach((c) => {
+    const li = document.createElement('li');
+    li.textContent = `${c.name} (${c.unit}) — ${c.tier}`;
+    heldList.appendChild(li);
+  });
+}
+function discordId() { return discordInput.value.trim(); }
+
+async function api(path, opts) {
+  const res = await fetch(apiBase + path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.reason || ('request failed: ' + res.status));
+  return data;
+}
+function b64(bytes) {
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+
+connectBtn.onclick = async () => {
+  try {
+    if (!discordId()) { setStatus('Paste your Discord user ID first.', 'bad'); return; }
+    if (apiBase.includes('example.invalid')) {
+      setStatus('This page is not pointed at a checker yet — the API address still needs to be set. Ask the server admin.', 'bad');
+      return;
+    }
+    setStatus('Connecting wallet…');
+    const accounts = await pera.connect();
+    address = accounts[0];
+    setStatus('Connected: ' + address);
+    const c = await api('/api/challenge?address=' + encodeURIComponent(address));
+    challenge = c.challenge;
+    signBtn.disabled = false;
+    payBtn.disabled = false;
+    setStatus('Connected: ' + address + '. Sign the message to prove the wallet is yours.');
+  } catch (e) {
+    setStatus('Could not connect: ' + e.message, 'bad');
+  }
+};
+
+signBtn.onclick = async () => {
+  try {
+    setStatus('Waiting for your signature in the wallet…');
+    const signed = await pera.signData(
+      [{ data: new TextEncoder().encode(challenge), message: challenge }],
+      address,
+    );
+    let sig = signed[0] && signed[0].signature;
+    if (sig instanceof Uint8Array) sig = b64(sig);
+    const out = await api('/api/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ discordUserId: discordId(), address, challenge, signature: sig }),
+    });
+    if (out.holds) showResult(out.message + ` (${out.heldCount} card${out.heldCount > 1 ? 's' : ''} found)`, 'ok', out.held);
+    else showResult(out.message, 'bad');
+    setStatus('Done.', 'ok');
+  } catch (e) {
+    setStatus('Signing failed: ' + e.message + ' — try the payment way below.', 'bad');
+  }
+};
+
+// Fallback: 0-ALGO payment to self, challenge in the note.
+payBtn.onclick = async () => {
+  try {
+    setStatus('Building a 0-ALGO payment to your own wallet…');
+    const algod = 'https://mainnet-api.algonode.cloud';
+    const sp = await (await fetch(algod + '/v2/transactions/params')).json();
+    const txn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
+      from: address, to: address, amount: 0,
+      note: new TextEncoder().encode(challenge),
+      suggestedParams: sp,
+    });
+    const signed = await pera.signTransaction([txn.toByte()]);
+    const send = await fetch(algod + '/v2/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-binary' },
+      body: signed[0].blob,
+    });
+    if (!send.ok) throw new Error('network rejected the payment: ' + (await send.text()));
+    const { txid } = await send.json();
+    setStatus('Payment sent (' + txid.slice(0, 12) + '…). Waiting for confirmation…');
+    await new Promise((r) => setTimeout(r, 8000));
+    const out = await api('/api/verify-tx', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ discordUserId: discordId(), address, challenge, txid }),
+    });
+    if (out.holds) showResult(out.message + ` (${out.heldCount} card${out.heldCount > 1 ? 's' : ''} found)`, 'ok', out.held);
+    else showResult(out.message, 'bad');
+    setStatus('Done.', 'ok');
+  } catch (e) {
+    setStatus('Payment way failed: ' + e.message, 'bad');
+  }
+};
+
+pera.reconnectSession().then((accounts) => {
+  if (accounts && accounts.length) { address = accounts[0]; setStatus('Reconnected: ' + address + ' — press Connect wallet to continue.'); }
+}).catch(() => {});
+</script>
+</body>
+</html>
