@@ -10,7 +10,6 @@
   .card { background: #1c1c1c; border: 1px solid #333; border-radius: 10px; padding: 1rem; margin: 1rem 0; }
   button { background: #7c5cff; color: #fff; border: 0; border-radius: 8px; padding: .7rem 1.1rem; font-size: 1rem; cursor: pointer; margin: .25rem .25rem .25rem 0; }
   button:disabled { opacity: .45; cursor: default; }
-  button.secondary { background: #333; }
   input { width: 100%; box-sizing: border-box; padding: .6rem; border-radius: 8px; border: 1px solid #444; background: #222; color: #eee; font-size: 1rem; }
   code { background: #222; padding: .1rem .35rem; border-radius: 5px; word-break: break-all; }
   .ok { color: #7ddf8e; } .bad { color: #ff8a7a; } .muted { color: #aaa; font-size: .9rem; }
@@ -31,7 +30,7 @@
   <p id="status" class="muted">Not connected yet.</p>
   <button id="connectBtn">Connect wallet</button>
   <button id="signBtn" disabled>Sign to verify</button>
-  <button id="payBtn" class="secondary" disabled>Use the payment way instead</button>
+  <button id="payBtn" disabled>Use the payment way instead</button>
   <p class="muted">The payment way sends a 0-ALGO payment to your own wallet with a code in the note. It costs the usual 0.001 ALGO network fee, and it works with wallets that cannot sign messages.</p>
 </div>
 
