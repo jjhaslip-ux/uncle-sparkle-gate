@@ -177,7 +177,7 @@ signBtn.onclick = async () => {
       [{ data: new TextEncoder().encode(challenge), message: challenge }],
       address,
     );
-    let sig = signed[0] && signed[0].signature;
+    let sig = signed[0];
     if (sig instanceof Uint8Array) sig = b64(sig);
     const out = await api('/api/verify', {
       method: 'POST',
@@ -215,11 +215,13 @@ payBtn.onclick = async () => {
       note: new TextEncoder().encode(challenge),
       suggestedParams: sp,
     });
-    const signed = await peraClient.signTransaction([txn.toByte()]);
+    // Pera's signTransaction takes groups of {txn} objects (a Transaction,
+    // not raw bytes) and returns the signed bytes directly.
+    const signed = await peraClient.signTransaction([[{ txn }]]);
     const send = await fetch(algod + '/v2/transactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-binary' },
-      body: signed[0].blob,
+      body: signed[0],
     });
     if (!send.ok) throw new Error('network rejected the payment: ' + (await send.text()));
     const { txid } = await send.json();
