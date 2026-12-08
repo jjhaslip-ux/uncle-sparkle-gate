@@ -199,9 +199,19 @@ payBtn.onclick = async () => {
     await ensureWallet();
     setStatus('Building a 0-ALGO payment to your own wallet…');
     const algod = 'https://mainnet-api.algonode.cloud';
-    const sp = await (await fetch(algod + '/v2/transactions/params')).json();
+    const raw = await (await fetch(algod + '/v2/transactions/params')).json();
+    // algosdk 3.x wants sender/receiver (not from/to) and a SuggestedParams
+    // object (firstValid/lastValid, genesisHash as bytes). The raw algod
+    // JSON uses different names, so map it here.
+    const sp = {
+      fee: 1000, flatFee: true,
+      firstValid: raw['last-round'],
+      lastValid: raw['last-round'] + 1000,
+      genesisID: raw['genesis-id'],
+      genesisHash: Uint8Array.from(atob(raw['genesis-hash']), (c) => c.charCodeAt(0)),
+    };
     const txn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
-      from: address, to: address, amount: 0,
+      sender: address, receiver: address, amount: 0,
       note: new TextEncoder().encode(challenge),
       suggestedParams: sp,
     });
