@@ -67,6 +67,7 @@ if (params.get('discord')) discordInput.value = params.get('discord');
 
 let address = null;
 let challenge = null;
+let challengeFetchedAt = 0;
 let peraClient = null;
 // The wallet library is vendored into perawallet-connect.bundle.js next to
 // this page — CDN loading proved unreliable (the UMD path 404'd, the ESM
@@ -127,7 +128,6 @@ function isValidAddress(a) {
 }
 
 async function ensureWallet() {
-  if (address && challenge) return;
   if (!address) {
     setStatus('Reconnecting your wallet…');
     try {
@@ -146,9 +146,12 @@ async function ensureWallet() {
     if (address) setStatus('Connected: ' + address);
   }
   if (!address) throw new Error('The wallet did not return an address. In Pera, disconnect this site and connect again.');
-  if (!challenge) {
+  // Challenges live ten minutes — fetch a fresh one if missing or stale,
+  // so a retry after a failure never reuses an expired code.
+  if (!challenge || Date.now() - challengeFetchedAt > 8 * 60 * 1000) {
     const c = await api('/api/challenge?address=' + encodeURIComponent(address) + '&discord=' + encodeURIComponent(discordId()));
     challenge = c.challenge;
+    challengeFetchedAt = Date.now();
     signBtn.disabled = false;
     payBtn.disabled = false;
     setStatus('Connected: ' + address + '. Sign the message to prove the wallet is yours.');
